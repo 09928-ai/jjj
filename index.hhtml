@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Jetpack Runner</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; overflow: hidden;
+    background: #0a1420;
+    font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
+    height: 100%; width: 100%;
+    touch-action: none;
+  }
+  #gameCanvas {
+    display: block;
+    width: 100vw; height: 100vh;
+    background: #182b3a;
+  }
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0;
+    padding: 14px 18px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none;
+    color: #fff;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.6);
+    font-weight: 700;
+    box-sizing: border-box;
+  }
+  #hud .left { font-size: 22px; line-height: 1.4; }
+  #hud .left .best { font-size: 14px; color: #ffd54a; }
+  #hud .right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  #hud .coins { color: #ffd54a; font-size: 20px; }
+  #powerupBar { display: flex; gap: 8px; }
+  .pu-badge {
+    width: 40px; height: 40px; border-radius: 10px;
+    background: rgba(10,20,30,0.55);
+    border: 2px solid rgba(255,255,255,0.35);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; position: relative; overflow: hidden;
+  }
+  .pu-badge .bar {
+    position: absolute; left: 0; bottom: 0; height: 4px;
+    background: #ffd54a; width: 100%;
+  }
+  #overlay {
+    position: fixed; inset: 0;
+    background: rgba(5,10,20,0.86);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    color: #fff; text-align: center;
+    gap: 10px;
+    padding: 16px; box-sizing: border-box;
+    overflow-y: auto;
+  }
+  #overlay h1 {
+    font-size: 32px; margin: 0 0 2px 0;
+    color: #ffcf3f;
+    text-shadow: 0 3px 0 #7a4d00;
+  }
+  #overlay p { margin: 2px 0; font-size: 15px; opacity: 0.9; }
+  #overlay .stat { font-size: 19px; font-weight: 700; }
+  #startBtn, #retryBtn {
+    margin-top: 8px;
+    padding: 13px 36px;
+    font-size: 19px;
+    font-weight: 800;
+    border: none;
+    border-radius: 30px;
+    background: linear-gradient(180deg, #ffe27a, #ffb400);
+    color: #4a2c00;
+    box-shadow: 0 6px 0 #a06b00, 0 8px 14px rgba(0,0,0,0.4);
+    cursor: pointer;
+    letter-spacing: 1px;
+  }
+  #startBtn:active, #retryBtn:active {
+    transform: translateY(4px);
+    box-shadow: 0 2px 0 #a06b00;
+  }
+  #charPicker {
+    display: flex; gap: 10px; margin: 10px 0; flex-wrap: wrap;
+    justify-content: center; max-width: 420px;
+  }
+  .charOption {
+    background: rgba(255,255,255,0.06);
+    border: 3px solid rgba(255,255,255,0.15);
+    border-radius: 14px;
+    padding: 8px 6px 6px 6px;
+    cursor: pointer;
+    width: 84px;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    transition: border-color .15s, background .15s, transform .1s;
+  }
+  .charOption:active { transform: scale(0.96); }
+  .charOption.selected {
+    border-color: #ffcf3f;
+    background: rgba(255,207,63,0.14);
+  }
+  .charOption canvas { width: 60px; height: 60px; }
+  .charOption span { font-size: 12px; font-weight: 700; color: #e8f0ff; }
+  .powerLegend {
+    display: flex; gap: 14px; flex-wrap: wrap; justify-content: center;
+    max-width: 420px; font-size: 12px; opacity: 0.85; margin-top: 4px;
+  }
+  .powerLegend div { display:flex; align-items:center; gap:5px; }
+  #hint {
+    position: fixed; bottom: 18px; left: 0; right: 0;
+    text-align: center; color: #cfe8ff; opacity: 0.75;
+    font-size: 13px; pointer-events: none;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.6);
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="hud">
+  <div class="left">
+    <div id="distance">0 ม.</div>
+    <div class="best" id="bestDisplay">สถิติ: 0 ม.</div>
+  </div>
+  <div class="right">
+    <div class="coins">🪙 <span id="coinCount">0</span></div>
+    <div id="powerupBar"></div>
+  </div>
+</div>
+
+<div id="hint">กดค้าง (เมาส์ / แตะ / Space) เพื่อบิน ปล่อยเพื่อร่วง เก็บของวิเศษช่วยเอาตัวรอด!</div>
+
+<div id="overlay">
+  <h1>JETPACK RUNNER</h1>
+  <p>เลือกหุ่นยนต์ของคุณ</p>
+  <div id="charPicker"></div>
+  <p style="max-width:420px;">บินหลบเลเซอร์และขีปนาวุธ เก็บเหรียญ และเก็บของวิเศษเพื่อช่วยเอาตัวรอด!</p>
+  <div class="powerLegend">
+    <div>🛡️ โล่กันชน</div>
+    <div>🧲 แม่เหล็กเหรียญ</div>
+    <div>⭐ คะแนน x2</div>
+  </div>
+  <button id="startBtn">เริ่มเกม</button>
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, DPR;
+
+  function resize(){
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // ---------- UI refs ----------
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('startBtn');
+  const distanceEl = document.getElementById('distance');
+  const bestDisplayEl = document.getElementById('bestDisplay');
+  const coinCountEl = document.getElementById('coinCount');
+  const hintEl = document.getElementById('hint');
+  const charPickerEl = document.getElementById('charPicker');
+  const powerupBarEl = document.getElementById('powerupBar');
+
+  let BEST = 0;
+  try { BEST = parseInt(localStorage.getItem('jr_best') || '0', 10) || 0; } catch(e) {}
+
+  // ---------- Characters ----------
+  const CHARACTERS = [
+    { name: 'ไทตัน',  body: '#3f5a6e', dark: '#28394a', accent: '#7fd1ff', eye: '#00e5ff' },
+    { name: 'อิกนิส', body: '#7a3428', dark: '#4d2018', accent: '#ff8a3d', eye: '#ffcf3f' },
+    { name: 'เวอร์เด', body: '#2e6b45', dark: '#1c4229', accent: '#8fe36b', eye: '#c8ff6b' },
+    { name: 'โนวา',   body: '#5b3f8f', dark: '#382658', accent: '#c79bff', eye: '#ff6bd6' }
+  ];
+  let selectedChar = 0;
+  try {
+    const saved = parseInt(localStorage.getItem('jr_char') || '0', 10);
+    if (saved >= 0 && saved < CHARACTERS.length) selectedChar = saved;
+  } catch(e) {}
+
+  function drawRobotIcon(g, cx, cy, scale, ch, animAngle, thrustOn){
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(animAngle || 0);
+    g.scale(scale, scale);
+
+    // jetpack flame
+    if (thrustOn) {
+      const flen = 22 + Math.random()*10;
+      const grad = g.createLinearGradient(-18,0,-18-flen,0);
+      grad.addColorStop(0, 'rgba(255,207,63,0.95)');
+      grad.addColorStop(1, 'rgba(255,90,20,0)');
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(-14, -7);
+      g.lineTo(-14-flen, 0);
+      g.lineTo(-14, 9);
+      g.closePath();
+      g.fill();
+    }
+
+    // jetpack
+    g.fillStyle = ch.dark;
+    g.fillRect(-19,-13,13,30);
+    g.fillStyle = ch.accent;
+    g.fillRect(-19,-13,13,5);
+
+    // body (chest)
+    g.fillStyle = ch.body;
+    g.beginPath();
+    g.roundRect(-9,-12,25,30,7);
+    g.fill();
+    g.fillStyle = ch.accent;
+    g.fillRect(-4,-4,14,4);
+
+    // head
+    g.fillStyle = ch.dark;
+    g.beginPath();
+    g.roundRect(-4,-27,22,18,6);
+    g.fill();
+    // antenna
+    g.strokeStyle = ch.accent;
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(6,-27); g.lineTo(6,-33); g.stroke();
+    g.fillStyle = ch.eye;
+    g.beginPath(); g.arc(6,-34,2.4,0,Math.PI*2); g.fill();
+    // visor / eye
+    g.fillStyle = '#0c1620';
+    g.beginPath(); g.roundRect(-1,-23,15,7,3); g.fill();
+    g.fillStyle = ch.eye;
+    g.beginPath(); g.arc(10,-19.5,2.6,0,Math.PI*2); g.fill();
+
+    // legs
+    g.fillStyle = ch.dark;
+    g.fillRect(-3, 16, 7, 13);
+    g.fillRect(7, 16, 7, 13);
+    g.fillStyle = ch.accent;
+    g.fillRect(-3, 27, 7, 3);
+    g.fillRect(7, 27, 7, 3);
+
+    g.restore();
+  }
+
+  function buildCharPicker(){
+    charPickerEl.innerHTML = '';
+    CHARACTERS.forEach((ch, idx) => {
+      const opt = document.createElement('div');
+      opt.className = 'charOption' + (idx === selectedChar ? ' selected' : '');
+      const cnv = document.createElement('canvas');
+      cnv.width = 60; cnv.height = 60;
+      const g = cnv.getContext('2d');
+      drawRobotIcon(g, 22, 42, 1.0, ch, 0, idx === selectedChar);
+      const label = document.createElement('span');
+      label.textContent = ch.name;
+      opt.appendChild(cnv);
+      opt.appendChild(label);
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectedChar = idx;
+        try { localStorage.setItem('jr_char', selectedChar); } catch(err) {}
+        buildCharPicker();
+      });
+      charPickerEl.appendChild(opt);
+    });
+  }
+  buildCharPicker();
+
+  // ---------- World constants ----------
+  const GROUND_H = 90;
+  const GRAVITY = 1500;
+  const THRUST = -2600;
+  const MAX_VY = 900;
+  const SCROLL_BASE = 260;
+  const MAGNET_RADIUS = 240;
+  const POWERUP_DURATION = { shield: 7, magnet: 7, multiplier: 8 };
+
+  // ---------- Game state ----------
+  let state = 'menu'; // menu | playing | dead
+  let player, obstacles, coins, powerups, particles, sparks;
+  let scrollSpeed, distance, coinScore, elapsed, spawnTimer, coinSpawnTimer, powerupSpawnTimer;
+  let thrusting = false;
+  let shakeT = 0;
+  let bgOffset = 0;
+  let active = { shield: 0, magnet: 0, multiplier: 0 };
+
+  function resetGame(){
+    player = {
+      x: W * 0.28,
+      y: H * 0.4,
+      vy: 0,
+      w: 46, h: 58,
+      angle: 0,
+      flameT: 0
+    };
+    obstacles = [];
+    coins = [];
+    powerups = [];
+    particles = [];
+    sparks = [];
+    scrollSpeed = SCROLL_BASE;
+    distance = 0;
+    coinScore = 0;
+    elapsed = 0;
+    spawnTimer = 1.2;
+    coinSpawnTimer = 1.0;
+    powerupSpawnTimer = 6 + Math.random()*3;
+    shakeT = 0;
+    active = { shield: 0, magnet: 0, multiplier: 0 };
+    renderPowerupBar();
+  }
+
+  // ---------- Input ----------
+  function isUiTarget(e){
+    return !!(e.target && e.target.closest && e.target.closest('button, .charOption'));
+  }
+  function setThrust(v){ thrusting = v; }
+
+  window.addEventListener('mousedown', e => { if (isUiTarget(e)) return; setThrust(true); });
+  window.addEventListener('mouseup', e => { setThrust(false); });
+  window.addEventListener('touchstart', e => {
+    if (isUiTarget(e)) return;
+    setThrust(true); e.preventDefault();
+  }, {passive:false});
+  window.addEventListener('touchend', e => {
+    if (isUiTarget(e)) return;
+    setThrust(false); e.preventDefault();
+  }, {passive:false});
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') { setThrust(true); e.preventDefault(); }
+  });
+  window.addEventListener('keyup', e => {
+    if (e.code === 'Space') { setThrust(false); }
+  });
+
+  canvas.addEventListener('click', () => {
+    if (state === 'dead') startGame();
+  });
+
+  startBtn.addEventListener('click', (e) => { e.stopPropagation(); startGame(); });
+
+  function startGame(){
+    resetGame();
+    state = 'playing';
+    overlay.classList.add('hidden');
+    hintEl.classList.add('hidden');
+  }
+
+  function endGame(){
+    state = 'dead';
+    shakeT = 0.4;
+    if (distance > BEST) {
+      BEST = Math.floor(distance);
+      try { localStorage.setItem('jr_best', BEST); } catch(e) {}
+    }
+    setTimeout(() => {
+      overlay.classList.remove('hidden');
+      overlay.innerHTML = `
+        <h1>ชนแล้ว!</h1>
+        <p class="stat">ระยะทาง: ${Math.floor(distance)} ม.</p>
+        <p class="stat">🪙 เหรียญ: ${coinScore}</p>
+        <p>สถิติสูงสุด: ${BEST} ม.</p>
+        <button id="retryBtn">เล่นอีกครั้ง</button>
+      `;
+      document.getElementById('retryBtn').addEventListener('click', (e) => {
+        e.stopPropagation(); startGame();
+      });
+    }, 500);
+  }
+
+  // ---------- Spawning ----------
+  function spawnObstacle(){
+    const type = Math.random() < 0.55 ? 'laser' : 'missile';
+    if (type === 'laser') {
+      const gapH = 170 + Math.random() * 90;
+      const minY = 40;
+      const maxY = H - GROUND_H - gapH - 40;
+      const gapY = minY + Math.random() * Math.max(10, (maxY - minY));
+      obstacles.push({
+        type: 'laser',
+        x: W + 60,
+        width: 26,
+        gapY: gapY,
+        gapH: gapH,
+        pulse: Math.random() * Math.PI * 2
+      });
+    } else {
+      obstacles.push({
+        type: 'missile',
+        x: W + 60,
+        y: 60 + Math.random() * (H - GROUND_H - 180),
+        vx: -(scrollSpeed + 260),
+        vy: 0,
+        w: 46, h: 20,
+        smokeT: 0
+      });
+    }
+  }
+
+  function spawnCoinCluster(){
+    const count = 4 + Math.floor(Math.random()*4);
+    const baseY = 90 + Math.random() * (H - GROUND_H - 220);
+    const pattern = Math.random();
+    for (let i=0;i<count;i++){
+      let cx = W + 80 + i * 42;
+      let cy;
+      if (pattern < 0.34) cy = baseY + Math.sin(i*0.8) * 60;
+      else if (pattern < 0.67) cy = baseY - i * 14;
+      else cy = baseY;
+      coins.push({ x: cx, y: cy, r: 13, spin: Math.random()*Math.PI*2 });
+    }
+  }
+
+  const POWERUP_TYPES = ['shield','magnet','multiplier'];
+  function spawnPowerup(){
+    const type = POWERUP_TYPES[Math.floor(Math.random()*POWERUP_TYPES.length)];
+    powerups.push({
+      type,
+      x: W + 80,
+      y: 90 + Math.random() * (H - GROUND_H - 220),
+      r: 20,
+      bob: Math.random()*Math.PI*2
+    });
+  }
+
+  // ---------- Update ----------
+  function update(dt){
+    elapsed += dt;
+    bgOffset += scrollSpeed * dt;
+    scrollSpeed = SCROLL_BASE + Math.min(260, elapsed * 6.5);
+    distance += scrollSpeed * dt * 0.09;
+
+    // powerup timers
+    for (const k in active) {
+      if (active[k] > 0) active[k] = Math.max(0, active[k] - dt);
+    }
+    renderPowerupBar();
+
+    // player physics
+    player.vy += GRAVITY * dt * (thrusting ? 0.42 : 1);
+    if (thrusting) player.vy += THRUST * dt;
+    player.vy = Math.max(-MAX_VY, Math.min(MAX_VY, player.vy));
+    player.y += player.vy * dt;
+
+    const ceiling = 10;
+    const floorY = H - GROUND_H - player.h/2;
+    if (player.y < ceiling + player.h/2) { player.y = ceiling + player.h/2; player.vy = Math.max(player.vy,0)*0.2; }
+    if (player.y > floorY) { player.y = floorY; player.vy = 0; }
+
+    player.angle = Math.max(-0.35, Math.min(0.35, player.vy / 1800));
+
+    if (thrusting) {
+      player.flameT += dt;
+      if (player.flameT > 0.02) {
+        player.flameT = 0;
+        particles.push({
+          x: player.x - 14, y: player.y + 18,
+          vx: -140 - Math.random()*80, vy: (Math.random()-0.5)*120,
+          life: 0.4, maxLife:0.4, r: 5+Math.random()*4,
+          color: Math.random()<0.5 ? '#ffcf3f' : '#ff7b1a'
+        });
+      }
+    }
+    for (let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.life -= dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.life <= 0) particles.splice(i,1);
+    }
+    for (let i=sparks.length-1;i>=0;i--){
+      const s = sparks[i];
+      s.life -= dt;
+      s.x += s.vx*dt; s.y += s.vy*dt; s.vy += 900*dt;
+      if (s.life<=0) sparks.splice(i,1);
+    }
+
+    // spawn timers
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnObstacle();
+      spawnTimer = Math.max(0.9, 1.9 - elapsed*0.01) + Math.random()*0.6;
+    }
+    coinSpawnTimer -= dt;
+    if (coinSpawnTimer <= 0) {
+      spawnCoinCluster();
+      coinSpawnTimer = 1.4 + Math.random()*1.4;
+    }
+    powerupSpawnTimer -= dt;
+    if (powerupSpawnTimer <= 0) {
+      spawnPowerup();
+      powerupSpawnTimer = 9 + Math.random()*6;
+    }
+
+    // obstacles update
+    for (let i=obstacles.length-1;i>=0;i--){
+      const o = obstacles[i];
+      if (o.type === 'laser') {
+        o.x -= scrollSpeed * dt;
+        o.pulse += dt*10;
+        if (o.x < -60) { obstacles.splice(i,1); continue; }
+      } else {
+        o.x += o.vx * dt;
+        o.smokeT += dt;
+        if (o.smokeT > 0.04) {
+          o.smokeT = 0;
+          particles.push({
+            x: o.x + o.w*0.6, y: o.y + o.h/2,
+            vx: 60+Math.random()*40, vy: (Math.random()-0.5)*30,
+            life: 0.35, maxLife:0.35, r: 4+Math.random()*3, color: '#9fb3c0'
+          });
+        }
+        if (o.x < -80) { obstacles.splice(i,1); continue; }
+      }
+
+      if (checkCollision(o)) {
+        if (active.shield > 0) {
+          // shield absorbs the hit: destroy obstacle if missile, pass through laser
+          shieldPop(player.x, player.y);
+          if (o.type === 'missile') obstacles.splice(i,1);
+          active.shield = Math.min(active.shield, 1.0); // shield fades quickly after a hit
+          continue;
+        }
+        crashAt(player.x, player.y);
+        endGame();
+        return;
+      }
+    }
+
+    // coins
+    for (let i=coins.length-1;i>=0;i--){
+      const c = coins[i];
+      c.x -= scrollSpeed * dt;
+      c.spin += dt*6;
+      if (active.magnet > 0) {
+        const dx = player.x - c.x, dy = player.y - c.y;
+        const dist = Math.sqrt(dx*dx+dy*dy);
+        if (dist < MAGNET_RADIUS) {
+          const pull = 520 * dt;
+          c.x += (dx/Math.max(dist,1)) * pull;
+          c.y += (dy/Math.max(dist,1)) * pull;
+        }
+      }
+      if (c.x < -30) { coins.splice(i,1); continue; }
+      const dx = c.x - player.x, dy = c.y - player.y;
+      if (Math.sqrt(dx*dx+dy*dy) < c.r + 26) {
+        coinScore += active.multiplier > 0 ? 2 : 1;
+        coins.splice(i,1);
+      }
+    }
+
+    // powerups
+    for (let i=powerups.length-1;i>=0;i--){
+      const p = powerups[i];
+      p.x -= scrollSpeed * dt;
+      p.bob += dt*4;
+      if (p.x < -40) { powerups.splice(i,1); continue; }
+      const dx = p.x - player.x, dy = (p.y + Math.sin(p.bob)*6) - player.y;
+      if (Math.sqrt(dx*dx+dy*dy) < p.r + 26) {
+        active[p.type] = POWERUP_DURATION[p.type];
+        for (let k=0;k<14;k++){
+          const ang = Math.random()*Math.PI*2;
+          particles.push({
+            x: p.x, y: p.y, vx: Math.cos(ang)*140, vy: Math.sin(ang)*140,
+            life: 0.5, maxLife:0.5, r: 4, color: powerupColor(p.type)
+          });
+        }
+        powerups.splice(i,1);
+      }
+    }
+
+    distanceEl.textContent = Math.floor(distance) + ' ม.';
+    coinCountEl.textContent = coinScore;
+  }
+
+  function powerupColor(type){
+    if (type === 'shield') return '#5ec8ff';
+    if (type === 'magnet') return '#ff6b6b';
+    return '#c79bff';
+  }
+
+  function shieldPop(x,y){
+    for (let i=0;i<10;i++){
+      const ang = Math.random()*Math.PI*2;
+      sparks.push({
+        x, y, vx: Math.cos(ang)*180, vy: Math.sin(ang)*180 - 60,
+        life: 0.4, r: 3, color: '#8fe0ff'
+      });
+    }
+  }
+
+  function checkCollision(o){
+    const px = player.x, py = player.y, pw = player.w*0.55, ph = player.h*0.55;
+    if (o.type === 'laser') {
+      if (px + pw < o.x || px - pw > o.x + o.width) return false;
+      if (py - ph < o.gapY || py + ph > o.gapY + o.gapH) return true;
+      return false;
+    } else {
+      if (px + pw < o.x || px - pw > o.x + o.w) return false;
+      if (py + ph < o.y || py - ph > o.y + o.h) return false;
+      return true;
+    }
+  }
+
+  function crashAt(x,y){
+    for (let i=0;i<24;i++){
+      const ang = Math.random()*Math.PI*2;
+      const spd = 120 + Math.random()*260;
+      sparks.push({
+        x, y, vx: Math.cos(ang)*spd, vy: Math.sin(ang)*spd - 100,
+        life: 0.6+Math.random()*0.4, r: 3+Math.random()*3,
+        color: Math.random()<0.5 ? '#ffcf3f' : '#ff5a3c'
+      });
+    }
+  }
+
+  // ---------- HUD ----------
+  function renderPowerupBar(){
+    let html = '';
+    const defs = {
+      shield: { icon: '🛡️' },
+      magnet: { icon: '🧲' },
+      multiplier: { icon: '⭐' }
+    };
+    for (const k of ['shield','magnet','multiplier']){
+      if (active[k] > 0){
+        const pct = Math.max(0, Math.min(100, (active[k] / POWERUP_DURATION[k]) * 100));
+        html += `<div class="pu-badge">${defs[k].icon}<div class="bar" style="width:${pct}%"></div></div>`;
+      }
+    }
+    powerupBarEl.innerHTML = html;
+  }
+
+  // ---------- Draw ----------
+  function drawBackground(){
+    ctx.fillStyle = '#16303f';
+    ctx.fillRect(0,0,W,H);
+    const tileW = 260;
+    ctx.save();
+    ctx.globalAlpha = 0.9;
+    for (let layer=0; layer<2; layer++){
+      const speed = layer===0 ? 0.35 : 0.6;
+      const off = (bgOffset*speed) % tileW;
+      const yBase = layer===0 ? 0 : H*0.15;
+      const colTop = layer===0 ? '#2c5c3e' : '#1f4a34';
+      for (let x = -tileW - off; x < W + tileW; x += tileW){
+        ctx.fillStyle = colTop;
+        ctx.beginPath();
+        ctx.ellipse(x+tileW/2, yBase + (layer===0?60:40), tileW*0.62, 90, 0, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(180,210,230,0.18)';
+    ctx.lineWidth = 4;
+    const gTile = 340;
+    const goff = bgOffset % gTile;
+    for (let x = -goff; x < W + gTile; x += gTile){
+      ctx.beginPath();
+      ctx.moveTo(x, 0); ctx.lineTo(x, H - GROUND_H);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(180,210,230,0.10)';
+    ctx.beginPath();
+    ctx.moveTo(0, H*0.32); ctx.lineTo(W, H*0.32);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    const tTile = 180;
+    const toff = (bgOffset*0.8) % tTile;
+    ctx.fillStyle = 'rgba(60,40,25,0.55)';
+    for (let x = -tTile - toff; x < W + tTile; x += tTile){
+      ctx.fillRect(x+tTile*0.5-8, H*0.35, 16, H - GROUND_H - H*0.35);
+    }
+    ctx.restore();
+  }
+
+  function drawGround(){
+    const gy = H - GROUND_H;
+    ctx.fillStyle = '#33495a';
+    ctx.fillRect(0, gy, W, GROUND_H);
+    ctx.fillStyle = '#3f5a6e';
+    ctx.fillRect(0, gy, W, 10);
+    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+    ctx.lineWidth = 2;
+    const tile = 34;
+    const off = bgOffset % tile;
+    for (let x = -off; x < W + tile; x += tile){
+      ctx.beginPath(); ctx.moveTo(x, gy+10); ctx.lineTo(x-14, H); ctx.stroke();
+    }
+    for (let yy = gy+16; yy < H; yy += 14){
+      ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke();
+    }
+    ctx.fillStyle = '#234d33';
+    ctx.fillRect(0, H-14, W, 14);
+  }
+
+  function drawCeiling(){
+    ctx.fillStyle = '#0c1f2b';
+    ctx.fillRect(0,0,W,10);
+  }
+
+  function drawLaser(o){
+    const gy = H - GROUND_H;
+    const cx = o.x + o.width/2;
+    const glow = 0.6 + Math.sin(o.pulse)*0.25;
+    drawBeamSegment(cx, 0, o.gapY, o.width, glow);
+    drawBeamSegment(cx, o.gapY + o.gapH, gy - (o.gapY+o.gapH), o.width, glow);
+    drawEmitter(cx, Math.max(0,10));
+    drawEmitter(cx, o.gapY);
+    drawEmitter(cx, o.gapY + o.gapH);
+    drawEmitter(cx, gy);
+  }
+
+  function drawBeamSegment(cx, y0, len, width, glow){
+    if (len <= 0) return;
+    const grad = ctx.createLinearGradient(cx-width/2,0,cx+width/2,0);
+    grad.addColorStop(0, 'rgba(255,180,40,0)');
+    grad.addColorStop(0.5, `rgba(255,210,80,${0.9*glow})`);
+    grad.addColorStop(1, 'rgba(255,180,40,0)');
+    ctx.save();
+    ctx.shadowColor = '#ffcf3f';
+    ctx.shadowBlur = 20*glow;
+    ctx.fillStyle = grad;
+    ctx.fillRect(cx-width/2, y0, width, len);
+    ctx.fillStyle = `rgba(255,255,255,${0.7*glow})`;
+    ctx.fillRect(cx-3, y0, 6, len);
+    ctx.restore();
+  }
+
+  function drawEmitter(cx, cy){
+    ctx.save();
+    ctx.shadowColor = '#ffdf7a';
+    ctx.shadowBlur = 16;
+    const grad = ctx.createRadialGradient(cx,cy,2,cx,cy,20);
+    grad.addColorStop(0, '#fff6d8');
+    grad.addColorStop(0.5, '#ffcf3f');
+    grad.addColorStop(1, 'rgba(255,207,63,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.arc(cx,cy,20,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#8a97a0';
+    ctx.beginPath(); ctx.arc(cx,cy,10,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#3d454b';
+    ctx.beginPath(); ctx.arc(cx,cy,5,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMissile(o){
+    ctx.save();
+    ctx.translate(o.x + o.w/2, o.y + o.h/2);
+    ctx.fillStyle = '#c94b2b';
+    ctx.beginPath();
+    ctx.moveTo(-o.w/2, -o.h/2);
+    ctx.lineTo(o.w/2 - 6, -o.h/2);
+    ctx.lineTo(o.w/2, 0);
+    ctx.lineTo(o.w/2 - 6, o.h/2);
+    ctx.lineTo(-o.w/2, o.h/2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#7a2c18';
+    ctx.fillRect(-o.w/2-6, -o.h/2+3, 8, o.h-6);
+    ctx.fillStyle = '#ffd54a';
+    ctx.beginPath();
+    ctx.arc(o.w/2-10, 0, 3, 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawCoin(c){
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    const sx = Math.max(0.15, Math.abs(Math.cos(c.spin)));
+    ctx.scale(sx, 1);
+    ctx.fillStyle = '#ffcf3f';
+    ctx.beginPath(); ctx.arc(0,0,c.r,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = '#c98f00';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#c98f00';
+    ctx.font = 'bold 14px Arial';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('$', 0, 1);
+    ctx.restore();
+  }
+
+  function drawPowerup(p){
+    const y = p.y + Math.sin(p.bob)*6;
+    ctx.save();
+    ctx.translate(p.x, y);
+    const glow = 0.7 + Math.sin(p.bob*2)*0.2;
+    ctx.shadowColor = powerupColor(p.type);
+    ctx.shadowBlur = 18*glow;
+    ctx.fillStyle = 'rgba(10,20,30,0.55)';
+    ctx.beginPath(); ctx.arc(0,0,p.r,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle = powerupColor(p.type);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.font = '20px Arial';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const icon = p.type === 'shield' ? '🛡️' : (p.type === 'magnet' ? '🧲' : '⭐');
+    ctx.fillText(icon, 0, 1);
+    ctx.restore();
+  }
+
+  function drawShieldBubble(){
+    if (active.shield <= 0) return;
+    const pulse = 0.5 + Math.sin(performance.now()/120)*0.15;
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.strokeStyle = `rgba(94,200,255,${0.55+pulse*0.3})`;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = '#5ec8ff';
+    ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.arc(0,0,40,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawMagnetField(){
+    if (active.magnet <= 0) return;
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.strokeStyle = 'rgba(255,107,107,0.25)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6,8]);
+    ctx.beginPath(); ctx.arc(0,0,MAGNET_RADIUS,0,Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  function drawPlayer(){
+    const ch = CHARACTERS[selectedChar];
+    drawRobotIcon(ctx, player.x, player.y, 1.35, ch, player.angle, thrusting);
+    if (active.multiplier > 0) {
+      ctx.save();
+      ctx.translate(player.x, player.y - 46);
+      ctx.font = 'bold 14px Arial';
+      ctx.fillStyle = '#c79bff';
+      ctx.textAlign = 'center';
+      ctx.fillText('x2', 0, 0);
+      ctx.restore();
+    }
+  }
+
+  function drawParticles(){
+    for (const p of particles){
+      const a = Math.max(0, p.life / p.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r*a, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+    for (const s of sparks){
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, s.life);
+      ctx.fillStyle = s.color;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function render(){
+    ctx.save();
+    if (shakeT > 0) {
+      const mag = 8 * shakeT;
+      ctx.translate((Math.random()-0.5)*mag, (Math.random()-0.5)*mag);
+      shakeT -= 0.02;
+    }
+    drawBackground();
+    for (const o of obstacles) if (o.type === 'laser') drawLaser(o);
+    for (const o of obstacles) if (o.type === 'missile') drawMissile(o);
+    for (const c of coins) drawCoin(c);
+    for (const p of powerups) drawPowerup(p);
+    drawMagnetField();
+    drawParticles();
+    if (state !== 'dead' || shakeT > 0) { drawPlayer(); drawShieldBubble(); }
+    drawGround();
+    drawCeiling();
+    ctx.restore();
+  }
+
+  // ---------- Loop ----------
+  let lastT = performance.now();
+  function loop(t){
+    const dt = Math.min(0.033, (t - lastT)/1000);
+    lastT = t;
+    if (state === 'playing') update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  bestDisplayEl.textContent = 'สถิติ: ' + BEST + ' ม.';
+  resetGame();
+  render();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
